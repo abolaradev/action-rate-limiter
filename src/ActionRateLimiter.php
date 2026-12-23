@@ -23,7 +23,12 @@ class ActionRateLimiter
     /**
      * Unique key used to identify the rate limit bucket.
      */
-    private string $key;
+    private ?string $key = null;
+
+    /**
+     * Scope used to isolate rate limit buckets.
+     */
+    private string $scope;
 
     /**
      * Create a new rate limiter instance.
@@ -32,7 +37,7 @@ class ActionRateLimiter
     {
         $this->maxAttempts = config('action-rate-limiter.max_attempts');
         $this->decaySeconds = config('action-rate-limiter.decay_seconds');
-        $this->key = $this->generateKey();
+        $this->scope = config('action-rate-limiter.scope');
     }
 
     /**
@@ -66,6 +71,16 @@ class ActionRateLimiter
     }
 
     /**
+     * Set the scope used to isolate rate limits between different actions.
+     */
+    public function scope(string $scope): static
+    {
+        $this->scope = $scope;
+
+        return $this;
+    }
+
+    /**
      * Execute the callback if the rate limit has not been exceeded.
      *
      * @throws TooManyRequestsHttpException
@@ -73,7 +88,7 @@ class ActionRateLimiter
     public function attempt(Closure $callable): void
     {
         $execute = RateLimiter::attempt(
-            key: $this->key,
+            key: $this->key ?? $this->generateKey(),
             maxAttempts: $this->maxAttempts,
             callback: $callable,
             decaySeconds: $this->decaySeconds
@@ -121,10 +136,12 @@ class ActionRateLimiter
 
         $ip = Request::ip() ?? 'unknown';
 
-        return hash('sha256', implode('|', [
-            'action-rate-limiter',
+        $this->key = hash('sha256', implode('|', [
+            $this->scope,
             $ip,
             $identifier,
         ]));
+
+        return $this->key;
     }
 }
