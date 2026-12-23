@@ -85,20 +85,19 @@ class ActionRateLimiter
      *
      * @throws TooManyRequestsHttpException
      */
-    public function attempt(Closure $callable): void
+    public function attempt(Closure $callable): mixed
     {
-        $execute = RateLimiter::attempt(
-            key: $this->key ?? $this->generateKey(),
-            maxAttempts: $this->maxAttempts,
-            callback: $callable,
-            decaySeconds: $this->decaySeconds
-        );
+        $key = $this->key ?? $this->generateKey();
 
-        if (! $execute) {
+        if (RateLimiter::tooManyAttempts($key, $this->maxAttempts)) {
             throw new TooManyRequestsHttpException(
                 message: 'Too Many Requests!'
             );
         }
+
+        RateLimiter::hit($key, $this->decaySeconds);
+
+        return $callable();
     }
 
     /**
