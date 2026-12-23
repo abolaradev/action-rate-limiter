@@ -40,6 +40,9 @@ public function store()
             });
 
     } catch (TooManyRequestsHttpException $e) {
+        $message = $e->getMessage();
+        $availableIn = ActionRateLimiter::availableIn();
+
         // Handle rate limit exceeded...
     }
 }
@@ -47,30 +50,51 @@ public function store()
 
 In this example, the action can be executed up to 5 times within 60 seconds. Further attempts will throw a `TooManyRequestsHttpException`.
 
-### Using the Helper Function
 
-Alternatively, you can use the `action_rate_limiter()` helper function instead of the `ActionRateLimiter` facade:
+### Using Scopes
+
+You can use `scope()` to isolate rate limits between different actions. Each scope maintains its own rate-limit bucket, allowing you to apply different limits to different operations without affecting one another.
+
+For example, consider two separate methods that perform increment and decrement operations:
 
 ```php
+use Abolaradev\ActionRateLimiter\Facades\ActionRateLimiter;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
-public function store()
+public function increment()
 {
     try {
-        action_rate_limiter()
-            ->maxAttempts(5)
+        ActionRateLimiter::maxAttempts(5)
             ->decaySeconds(60)
+            ->scope('increment')
             ->attempt(function () {
-                // Your action logic...
+                // Increment logic
             });
-
     } catch (TooManyRequestsHttpException $e) {
-        // Handle rate limit exceeded...
+        $availableIn = ActionRateLimiter::availableIn('increment');
+    }
+}
+
+public function decrement()
+{
+    try {
+        ActionRateLimiter::maxAttempts(3)
+            ->decaySeconds(60)
+            ->scope('decrement')
+            ->attempt(function () {
+                // Decrement logic
+            });
+    } catch (TooManyRequestsHttpException $e) {
+        $availableIn = ActionRateLimiter::availableIn('decrement');
     }
 }
 ```
 
-Both approaches provide the same functionality. Choose whichever style you prefer.
+In this example, the `increment` action is limited to 5 attempts per minute, while the `decrement` action is limited to 3 attempts per minute.
+
+Since each action uses a different scope, their rate limits are tracked independently. Exceeding the limit for one action does not affect the other.
+
+You can also use `availableIn('scope-name')`, `attempts('scope-name')`, and `remaining('scope-name')` to inspect the rate-limit status of a specific scope.
 
 ## Available Methods
 
@@ -85,7 +109,7 @@ The following methods are available on the `ActionRateLimiter` instance:
 | `availableIn()` | Returns the number of seconds until the rate limit resets. |
 | `remaining()` | Returns the number of remaining allowed attempts. |
 | `attempts()` | Returns the number of attempts made for the current key. |
-
+| `scope()` | Set the scope used to isolate rate limits between different actions.|
 
 
 
